@@ -49,14 +49,34 @@ local function Note(msg)
   if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd4af37Chat Scribe:|r " .. msg) end
 end
 
+-- Some chat values are "secret" in Forever: add-ons can't read or compare them,
+-- and trying to throws an error. This returns the string only when it is safe to use.
+local function Plain(v)
+  if type(v) ~= "string" then return nil end
+  if issecretvalue and issecretvalue(v) then return nil end
+  local ok, nonEmpty = pcall(function() return v ~= "" end)
+  if not ok or not nonEmpty then return nil end
+  return v
+end
+
 local function Save(event, text, sender, _, _, _, _, _, _, channelName)
   if type(text) ~= "string" then return end
   local label = CHANNELS[event] or event
-  if event == "CHAT_MSG_CHANNEL" and type(channelName) == "string" and channelName ~= "" then
-    label = channelName
+  local channel = Plain(channelName)
+  if event == "CHAT_MSG_CHANNEL" and channel then label = channel end
+  local name = Plain(sender)
+  local who = name and (name:gsub("%-.*$", "") .. ": ") or ""
+  if not name and type(sender) == "string"
+    and ((issecretvalue and issecretvalue(sender)) or not pcall(function() return sender == "" end)) then
+    who = "(hidden name): "
   end
-  local who = (type(sender) == "string" and sender ~= "") and (sender:gsub("%-.*$", "") .. ": ") or ""
-  lines[#lines + 1] = date("%Y-%m-%d %H:%M:%S") .. " [" .. label .. "] " .. who .. text
+  local body = Plain(text)
+  if not body then
+    local ok, empty = pcall(function() return text == "" end)
+    if ok and empty then return end
+    body = "(message hidden by the game)"
+  end
+  lines[#lines + 1] = date("%Y-%m-%d %H:%M:%S") .. " [" .. label .. "] " .. who .. body
   if #lines > MAX_LINES + 1000 then
     local keep = {}
     for i = #lines - MAX_LINES + 1, #lines do keep[#keep + 1] = lines[i] end
