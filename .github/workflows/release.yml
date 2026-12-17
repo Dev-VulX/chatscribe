@@ -1,5 +1,5 @@
 name: Package add-on
-# Every push to main builds ChatScribe.zip with the LastWatch folder at the top,
+# Every push to main builds ChatScribe.zip with the ChatScribe folder at the top,
 # so people can unzip it straight into Interface\AddOns, and attaches it to a release.
 on:
   push:
