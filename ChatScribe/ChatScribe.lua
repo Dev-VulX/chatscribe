@@ -107,6 +107,9 @@ f:SetScript("OnEvent", function(self, event, ...)
     return
   end
   local ok, err = pcall(Save, event, ...)
-  if not ok and #errors < 50 then errors[#errors + 1] = date("%Y-%m-%d %H:%M:%S") .. " " .. tostring(err) end
+  if not ok then
+    do local R = _G.DevVulxErrors; if R and R.Caught then pcall(R.Caught, "ChatScribe", err) end end
+    if #errors < 50 then errors[#errors + 1] = date("%Y-%m-%d %H:%M:%S") .. " " .. tostring(err) end
+  end
 end)
 f:RegisterEvent("PLAYER_LOGIN")

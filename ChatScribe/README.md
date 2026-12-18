@@ -10,3 +10,7 @@ A tiny add-on for World of Warcraft: Forever that keeps a log of everything in c
 - One line in chat at login confirms it's on.
 
 Install: unzip into your AddOns folder.
+
+## Errors get saved
+
+An error recorder ships in all of Dave's add-ons (Last Watch, Tendwell, Stashwise, Handiwork, See You Soon, Chat Scribe). Any error one of them hits is saved with the add-on, version, message, where it happened and how often, in that add-on's own file in `WTF\Account\<account>\SavedVariables`. The first time a new error happens, a small notice pops up with a **Show errors** button; the window has **Copy all** to paste the list somewhere.

@@ -2,7 +2,8 @@
 ## Title: Chat Scribe
 ## Notes: Quietly keeps a log of your chat. No buttons, no windows.
 ## Author: Dave
-## Version: 1.1.1
-## SavedVariables: ChatScribeDB
+## Version: 1.1.2
+## SavedVariables: ChatScribeDB, ChatScribeErrors
 
+ErrorRecorder.lua
 ChatScribe.lua
