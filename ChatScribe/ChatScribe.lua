@@ -46,6 +46,7 @@ local f = CreateFrame("Frame")
 local lines, errors
 
 local function Note(msg)
+  do local R = _G.DevVulxErrors; if R and R.Note then pcall(R.Note, "ChatScribe", msg) end end
   if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cffd4af37Chat Scribe:|r " .. msg) end
 end
 
