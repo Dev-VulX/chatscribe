@@ -15,6 +15,7 @@ Click **Save guild history** on top of the Guild window (or Escape > Options > A
 the older guild messages but only lets add-ons show them, not read or save them. So Chat Scribe puts them on screen a
 page at a time and takes a screenshot of each page, into your `Screenshots` folder. The screen is covered while it runs;
 Stop or Escape ends it, and the next run carries on from the last page saved. How far back it goes is up to the game's server.
+Five days after the last finished run, a small pop-up reminds you to run it again, with **Save now** and **Later** (asks at your next login).
 It doesn't work in dungeons, raids or battlegrounds, where the game hides chat from add-ons.
 
 Install: unzip into your AddOns folder.

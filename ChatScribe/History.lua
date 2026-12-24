@@ -14,6 +14,7 @@ local MAX_TRIES = 3
 local SHOT_GAP = 1.6      -- screenshots are named by the second, so two in one second would overwrite each other
 local MARGIN = 15         -- seconds of slack around a logged stretch
 local MAX_ROWS = 60
+local REMIND_AFTER = 5 * 86400   -- the server only seems to keep about nine days, so remind well before that
 
 local H = {}
 _G.ChatScribeHistory = H
@@ -96,6 +97,7 @@ end
 -- The page window
 ---------------------------------------------------------------------------
 local win, run
+local notice, snoozed   -- the reminder pop-up, and whether it was put off this session
 
 local function BuildWindow()
   if win then return win end
@@ -192,6 +194,7 @@ local function StartPictures()
     :format(n, run.logged, run.coded, run.plain, tostring(run.reachedStart)))
   if n == 0 then
     if run.trouble then return H.Finish("The server didn't send the guild history. Try again in a minute.") end
+    Saved(run.club).ran = time()
     return H.Finish("Nothing new to save. You already have it all.")
   end
   if run.trouble and run.mark then
@@ -301,6 +304,7 @@ end
 
 function Shoot()
   if run.at > #run.list then
+    if not run.trouble then Saved(run.club).ran = time() end   -- a finished run; the reminder counts from here
     local from, to = Day(run.list[1].e), Day(run.list[#run.list].e)
     return H.Finish(("Done. %d guild messages in %d pictures, %s to %s. They're in your Screenshots folder.")
       :format(#run.list, run.page, from, to)
@@ -344,6 +348,7 @@ function H.Start()
   Log("started" .. (run.mark and (", carrying on from " .. Day(run.mark)) or ", first time"))
   Guard(function()
     BuildWindow()
+    if notice then notice:Hide() end
     if CommunitiesFrame and CommunitiesFrame:IsShown() and HideUIPanel then HideUIPanel(CommunitiesFrame) end
     for _, r in ipairs(win.rows) do r:SetText("") end
     win.title:SetText("Guild chat history")
@@ -352,6 +357,61 @@ function H.Start()
     Log("watching guild chat: " .. tostring(C_Club.FocusStream(club, stream)))
     Later(0.5, Begin)
   end)()
+end
+
+---------------------------------------------------------------------------
+-- The reminder: a small pop-up in game when it's been a while since the last finished run
+---------------------------------------------------------------------------
+-- Days since the last finished run (0 or more), or nil when it has never been run.
+local function DaysSince(club)
+  local g = Saved(club)
+  -- Runs from before the reminder existed only left a bookmark: the time of the last message saved.
+  local at = g.ran or (tonumber(g.mark or "") and tonumber(g.mark) / 1e6)
+  return at and math.max(0, (time() - at) / 86400) or nil
+end
+
+local function ShowNotice(days)
+  if not notice then
+    local n = CreateFrame("Frame", "DevVulxScribeReminder", UIParent, "BackdropTemplate")
+    n:SetSize(380, 112)
+    n:SetPoint("TOP", UIParent, "TOP", 0, -140)
+    n:SetFrameStrata("DIALOG"); n:SetClampedToScreen(true)
+    n:EnableMouse(true); n:SetMovable(true); n:RegisterForDrag("LeftButton")
+    n:SetScript("OnDragStart", n.StartMoving); n:SetScript("OnDragStop", n.StopMovingOrSizing)
+    local bg = n:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(); bg:SetColorTexture(0.055, 0.060, 0.170, 0.96)
+    n.title = n:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    n.title:SetPoint("TOPLEFT", 16, -14); n.title:SetText("Time to save guild chat")
+    n.text = n:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    n.text:SetPoint("TOPLEFT", n.title, "BOTTOMLEFT", 0, -8); n.text:SetPoint("RIGHT", -16, 0); n.text:SetJustifyH("LEFT")
+    local go = CreateFrame("Button", nil, n, "UIPanelButtonTemplate")
+    go:SetSize(110, 24); go:SetPoint("BOTTOMRIGHT", -114, 12); go:SetText("Save now")
+    go:SetScript("OnClick", function() n:Hide(); H.Start() end)
+    local later = CreateFrame("Button", nil, n, "UIPanelButtonTemplate")
+    later:SetSize(90, 24); later:SetPoint("BOTTOMRIGHT", -16, 12); later:SetText("Later")
+    later:SetScript("OnClick", function() snoozed = true; n:Hide(); Log("reminder put off until next login") end)
+    n.go, n.later = go, later
+    notice = n
+  end
+  notice.text:SetText(days and ("It's been " .. math.floor(days) .. " days. It covers your screen for a minute or two.")
+    or "Older guild chat hasn't been saved yet. It covers your screen for a minute or two.")
+  notice:Show()
+  Log("reminder shown, " .. (days and ("%.1f days since the last run"):format(days) or "never run"))
+end
+
+function H.CheckReminder()
+  if snoozed or run or (notice and notice:IsShown()) then return end
+  if Locked() or (InCombatLockdown and InCombatLockdown()) then return end   -- not in a fight or a dungeon; it checks again
+  local club, stream = GuildStream()
+  if not stream then return end
+  local days = DaysSince(club)
+  if not days or days * 86400 >= REMIND_AFTER then ShowNotice(days) end
+end
+
+local function KeepChecking()
+  local ok, err = pcall(H.CheckReminder)
+  if not ok then Caught(err); return end   -- written down once, not every five minutes
+  if not snoozed then C_Timer.After(300, KeepChecking) end
 end
 
 ---------------------------------------------------------------------------
@@ -401,6 +461,7 @@ f:SetScript("OnEvent", Guard(function(_, event, a, b)
       if not stretch and left > 0 then C_Timer.After(5, function() Try(left - 1) end) end
     end
     Try(6)
+    C_Timer.After(20, KeepChecking)
     GuildWindowButton()
     local ok, err = pcall(OptionsPage)
     if not ok then Caught(err) end
