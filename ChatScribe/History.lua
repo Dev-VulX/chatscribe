@@ -14,6 +14,7 @@ local MAX_TRIES = 3
 local SHOT_GAP = 1.6      -- screenshots are named by the second, so two in one second would overwrite each other
 local MARGIN = 15         -- seconds of slack around a logged stretch
 local MAX_ROWS = 60
+local KEEPS = 8 * 86400   -- the server keeps nine days; past its limit it goes quiet instead of saying "that's all"
 local REMIND_AFTER = 5 * 86400   -- the server only seems to keep about nine days, so remind well before that
 
 local H = {}
@@ -261,8 +262,13 @@ end
 function Ask()
   if Blocked() then return end
   if run.tries >= MAX_TRIES then
-    Log("the server stopped sending older messages")
-    run.trouble = true
+    if time() - run.oldest.epoch / 1e6 >= KEEPS then
+      Log("reached the server's limit, back to " .. Day(run.oldest.epoch))
+      run.reachedStart = true
+    else
+      Log("the server stopped sending older messages")
+      run.trouble = true
+    end
     return StartPictures()
   end
   run.tries = run.tries + 1
@@ -454,6 +460,15 @@ for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "ADDON_LOADED", "PLAYER_RE
 f:SetScript("OnEvent", Guard(function(_, event, a, b)
   if event == "PLAYER_LOGIN" then
     ChatScribeDB = ChatScribeDB or {}
+    -- 1.3.0 and 1.4.0 didn't record a run that ended at the server's limit. This puts back the bookmark for the one
+    -- run that hit it (Dec 24, 2026), so those pictures aren't all taken again. Matches that one saved file only.
+    for _, g in pairs(ChatScribeDB.history or {}) do
+      local first = g.stretches and g.stretches[1]
+      if not g.mark and not g.ran and first and first.from == 1798134143 then
+        g.mark, g.ran = "1798134333999999", 1798134881
+        Log("put back the bookmark from the Dec 24 run")
+      end
+    end
     local at = time()
     local function Try(left)
       if stretch then return end
