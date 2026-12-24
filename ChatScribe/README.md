@@ -1,13 +1,21 @@
 # Chat Scribe
 
-A tiny add-on for World of Warcraft: Forever that keeps a log of everything in chat. No map button, no window.
+A tiny add-on for World of Warcraft: Forever that keeps a log of everything in chat. No map button.
 
 - Turns on the game's own chat log at every login: `Logs\WoWChatLog.txt` in your WoW Forever folder.
-- Keeps its own backup (newest 100,000 lines, dated) in `WTF\Account\<account>\SavedVariables\ChatScribe.lua`,
+- Keeps its own backup (dated, never deleted; older lines are packed under `archive`) in `WTF\Account\<account>\SavedVariables\ChatScribe.lua`,
   saved when you log out or reload.
 - Logs guild, officer, party, raid, whispers (both ways, Battle.net too), say, yell, emotes, all channels,
   system messages, NPC and boss speech, loot, money, skill-ups, XP, honor and reputation.
 - One line in chat at login confirms it's on.
+
+## Guild chat from before you logged in
+
+Click **Save guild history** on top of the Guild window (or Escape > Options > AddOns > Chat Scribe). The game sends
+the older guild messages but only lets add-ons show them, not read or save them. So Chat Scribe puts them on screen a
+page at a time and takes a screenshot of each page, into your `Screenshots` folder. The screen is covered while it runs;
+Stop or Escape ends it, and the next run carries on from the last page saved. How far back it goes is up to the game's server.
+It doesn't work in dungeons, raids or battlegrounds, where the game hides chat from add-ons.
 
 Install: unzip into your AddOns folder.
 

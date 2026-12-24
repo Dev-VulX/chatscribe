@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: Chat Scribe
-## Notes: Quietly keeps a log of your chat. No buttons, no windows.
+## Notes: Quietly keeps a log of your chat. Can also save older guild chat as screenshots.
 ## Author: Dave
-## Version: 1.2.0
+## Version: 1.3.0
 ## SavedVariables: ChatScribeDB, ChatScribeErrors
 
 ErrorRecorder.lua
 Skin.lua
 Look.lua
 ChatScribe.lua
+History.lua

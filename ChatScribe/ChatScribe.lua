@@ -2,7 +2,9 @@
 -- 1) Turns on the game's own chat log every login (Logs\WoWChatLog.txt).
 -- 2) Keeps its own backup copy in WTF\Account\<account>\SavedVariables\ChatScribe.lua.
 
-local MAX_LINES = 100000  -- backup keeps the newest 100,000 lines
+-- Nothing is ever deleted. Older lines are packed a thousand at a time into ChatScribeDB.archive, because the
+-- game can't load a saved file with too many separate lines in it.
+local PACK = 1000
 
 local CHANNELS = {
   CHAT_MSG_GUILD = "Guild",
@@ -60,6 +62,19 @@ local function Plain(v)
   return v
 end
 
+local function Pack()
+  local archive, done = ChatScribeDB.archive, 0
+  while #lines - done >= PACK * 2 do
+    archive[#archive + 1] = table.concat(lines, "\n", done + 1, done + PACK)
+    done = done + PACK
+  end
+  if done == 0 then return end
+  local keep = {}
+  for i = done + 1, #lines do keep[#keep + 1] = lines[i] end
+  lines = keep
+  ChatScribeDB.lines = lines
+end
+
 local function Save(event, text, sender, _, _, _, _, _, _, channelName)
   if type(text) ~= "string" then return end
   local label = CHANNELS[event] or event
@@ -76,22 +91,21 @@ local function Save(event, text, sender, _, _, _, _, _, _, channelName)
     local ok, empty = pcall(function() return text == "" end)
     if ok and empty then return end
     body = "(message hidden by the game)"
+    local H = _G.ChatScribeHistory
+    if event == "CHAT_MSG_GUILD" and H then pcall(H.MissedOne) end   -- so the guild history pictures include it
   end
   lines[#lines + 1] = date("%Y-%m-%d %H:%M:%S") .. " [" .. label .. "] " .. who .. body
-  if #lines > MAX_LINES + 1000 then
-    local keep = {}
-    for i = #lines - MAX_LINES + 1, #lines do keep[#keep + 1] = lines[i] end
-    lines = keep
-    ChatScribeDB.lines = lines
-  end
+  if #lines >= PACK * 2 then Pack() end
 end
 
 f:SetScript("OnEvent", function(self, event, ...)
   if event == "PLAYER_LOGIN" then
     ChatScribeDB = ChatScribeDB or {}
     ChatScribeDB.lines = ChatScribeDB.lines or {}
+    ChatScribeDB.archive = ChatScribeDB.archive or {}
     ChatScribeDB.errors = ChatScribeDB.errors or {}
     lines, errors = ChatScribeDB.lines, ChatScribeDB.errors
+    Pack()
     local ok, on = pcall(function()
       if LoggingChat then
         LoggingChat(true)
