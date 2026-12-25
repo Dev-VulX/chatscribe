@@ -451,6 +451,12 @@ local function OptionsPage()
     if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
     H.Start()
   end)
+  local d = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+  d:SetSize(180, 26); d:SetPoint("LEFT", b, "RIGHT", 10, 0); d:SetText("Debug report")
+  d:SetScript("OnClick", function()
+    if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+    if _G.ChatScribeDebug then _G.ChatScribeDebug.Show() end
+  end)
   Settings.RegisterAddOnCategory((Settings.RegisterCanvasLayoutCategory(p, "Chat Scribe")))
 end
 
