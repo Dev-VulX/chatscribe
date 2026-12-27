@@ -16,6 +16,8 @@ the older guild messages but only lets add-ons show them, not read or save them.
 page at a time and takes a screenshot of each page, into your `Screenshots` folder. The screen is covered while it runs;
 Stop or Escape ends it, and the next run carries on from the last page saved. How far back it goes is up to the game's server.
 Five days after the last finished run, a small pop-up reminds you to run it again, with **Save now** and **Later** (asks at your next login).
+**Save officer chat**, next to it, does the same for officer chat. The game keeps officer chat's words out of every text log, so pictures are
+the only way to save them. The reminder saves both, one after the other.
 It doesn't work in dungeons, raids or battlegrounds, where the game hides chat from add-ons.
 
 Install: unzip into your AddOns folder.

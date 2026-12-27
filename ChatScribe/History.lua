@@ -6,6 +6,9 @@
 --
 -- The "Save guild history" button sits on top of the Guild window (also Escape > Options > AddOns > Chat Scribe).
 -- Each run carries on from the last page saved, and leaves out what the text log already caught.
+--
+-- "Save officer chat" does the same for officer chat. The game never writes officer chat's words to the text log,
+-- so nothing is left out there, and it keeps its own bookmark.
 
 local ADDON = ...
 local PAGE = 100          -- messages per request, the same as Blizzard's own guild window
@@ -42,12 +45,19 @@ end
 local function Day(epoch) return date("%b %d, %Y", math.floor(epoch / 1e6)) end
 local function Older(a, b) if a.e ~= b.e then return a.e < b.e end return a.p < b.p end
 
--- The guild's chat stream: club id, stream id.
-local function GuildStream()
+-- What can be saved. `key` goes on the end of the guild's id in the saved file (guild chat has always had none).
+local KINDS = {
+  guild = { word = "guild", title = "Guild chat history", stream = "Guild", number = 1, key = "" },
+  officer = { word = "officer", title = "Officer chat history", stream = "Officer", number = 2, key = ":officer" },
+}
+
+-- A chat stream: club id, stream id.
+local function GuildStream(kind)
+  kind = kind or KINDS.guild
   if not (C_Club and C_Club.GetGuildClubId and IsInGuild and IsInGuild()) then return nil end
   local club = C_Club.GetGuildClubId()
   if not club then return nil end
-  local want = Enum and Enum.ClubStreamType and Enum.ClubStreamType.Guild or 1
+  local want = Enum and Enum.ClubStreamType and Enum.ClubStreamType[kind.stream] or kind.number
   for _, s in ipairs(C_Club.GetStreams(club) or {}) do
     if s.streamType == want then return club, s.streamId end
   end
@@ -170,20 +180,25 @@ local function Later(seconds, fn)
   C_Timer.After(seconds, function() if run and run == mine then guarded() end end)
 end
 
-function H.Finish(msg)
+-- done: the run got everything, so whatever is lined up behind it can start.
+function H.Finish(msg, done)
   local r = run
   if not r then return end
   run = nil
   if r.quality and SetCVar then pcall(SetCVar, "screenshotQuality", r.quality) end
   if win then win:Hide() end
   if msg then Say(msg) end
+  if done and r.after then
+    local nextOne = r.after
+    C_Timer.After(1.5, function() local ok, err = pcall(H.Start, nextOne); if not ok then Caught(err) end end)
+  end
 end
 
 local Collect, Ask, Shoot
 
 local function Blocked()
   if Locked() then
-    H.Finish("The game hides guild chat from add-ons right now (dungeon, raid, battleground or fight). Try again after.")
+    H.Finish("The game hides chat from add-ons right now (dungeon, raid, battleground or fight). Try again after.")
     return true
   end
 end
@@ -194,9 +209,9 @@ local function StartPictures()
   Log(("have %d new messages, %d already in the text log, %d scrambled, %d readable, reached the start: %s")
     :format(n, run.logged, run.coded, run.plain, tostring(run.reachedStart)))
   if n == 0 then
-    if run.trouble then return H.Finish("The server didn't send the guild history. Try again in a minute.") end
-    Saved(run.club).ran = time()
-    return H.Finish("Nothing new to save. You already have it all.")
+    if run.trouble then return H.Finish("The server didn't send the " .. run.kind.word .. " chat history. Try again in a minute.") end
+    Saved(run.save).ran = time()
+    return H.Finish("Nothing new in " .. run.kind.word .. " chat to save. You already have it all.", true)
   end
   if run.trouble and run.mark then
     -- Pictures of only the newest part would move the bookmark past messages we never got.
@@ -218,7 +233,7 @@ function Collect()
     local m = list[i]
     local id = m.messageId
     if Secret(id) or Secret(id.epoch) or Secret(m.content) then
-      return H.Finish("The game is hiding guild chat from add-ons right now. Try again in a minute.")
+      return H.Finish("The game is hiding chat from add-ons right now. Try again in a minute.")
     end
     local key = ("%.0f:%.0f"):format(id.epoch, id.position)
     if not run.seen[key] then
@@ -226,7 +241,7 @@ function Collect()
       if run.mark and id.epoch <= run.mark then reachedMark = true; break end
       if not m.destroyed then
         if m.content:find("|K", 1, true) then run.coded = run.coded + 1 else run.plain = run.plain + 1 end
-        if InLog(run.club, id.epoch) then
+        if run.kind == KINDS.guild and InLog(run.club, id.epoch) then
           run.logged = run.logged + 1
         else
           local name = m.author and m.author.name
@@ -302,7 +317,7 @@ local function Begin()
   end
   run.starts = (run.starts or 0) + 1
   if run.starts > MAX_TRIES * 2 then
-    return H.Finish("The server didn't send the guild history. Try again in a minute.")
+    return H.Finish("The server didn't send the " .. run.kind.word .. " chat history. Try again in a minute.")
   end
   C_Club.RequestMoreMessagesBefore(run.club, run.stream, nil)
   Later(2.5, function() if not run.oldest then Begin() end end)
@@ -310,15 +325,15 @@ end
 
 function Shoot()
   if run.at > #run.list then
-    if not run.trouble then Saved(run.club).ran = time() end   -- a finished run; the reminder counts from here
+    if not run.trouble then Saved(run.save).ran = time() end   -- a finished run; the reminder counts from here
     local from, to = Day(run.list[1].e), Day(run.list[#run.list].e)
-    return H.Finish(("Done. %d guild messages in %d pictures, %s to %s. They're in your Screenshots folder.")
-      :format(#run.list, run.page, from, to)
-      .. (run.trouble and " The server stopped answering there, so there may be older ones. Run it again later to try for them." or ""))
+    return H.Finish(("Done. %d %s messages in %d pictures, %s to %s. They're in your Screenshots folder.")
+      :format(#run.list, run.kind.word, run.page, from, to)
+      .. (run.trouble and " The server stopped answering there, so there may be older ones. Run it again later to try for them." or ""), not run.trouble)
   end
   run.page = run.page + 1
   run.upTo = FillPage(run.list, run.at)
-  win.title:SetText("Guild chat history, page " .. run.page)
+  win.title:SetText(run.kind.title .. ", page " .. run.page)
   win.info:SetText(("Messages %d to %d of %d"):format(run.at, run.upTo, #run.list))
   -- One moment for the page to be drawn, then the picture. The answer comes as an event.
   Later(0.4, function()
@@ -337,30 +352,36 @@ local function ShotTaken()
   run.shotPending = false
   -- Bookmark as text: the game saves very large numbers with fewer digits.
   -- Not set when the server went quiet partway, so the next run tries for the missing older part again.
-  if not run.trouble then Saved(run.club).mark = ("%.0f"):format(run.list[run.upTo].e) end
+  if not run.trouble then Saved(run.save).mark = ("%.0f"):format(run.list[run.upTo].e) end
   run.at = run.upTo + 1
   Later(SHOT_GAP, Shoot)
 end
 
-function H.Start()
+-- what: "guild" or "officer". after: which one to save next, if any.
+function H.Start(what, after)
   if run then return end
-  if Locked() then return Say("The game hides guild chat from add-ons right now (dungeon, raid, battleground or fight). Try again after.") end
+  local kind = KINDS[what or "guild"]
+  if Locked() then return Say("The game hides chat from add-ons right now (dungeon, raid, battleground or fight). Try again after.") end
   if InCombatLockdown and InCombatLockdown() then return Say("Finish the fight first, then try again.") end
-  local ok, club, stream = pcall(GuildStream)
+  local ok, club, stream = pcall(GuildStream, kind)
   if not ok then Caught(club) end
-  if not ok or not stream then return Say("Can't find your guild's chat yet. Give it a few seconds and try again.") end
-  run = { club = club, stream = stream, list = {}, seen = {}, tries = 0, logged = 0, coded = 0, plain = 0,
-          mark = tonumber(Saved(club).mark or "") }
-  Log("started" .. (run.mark and (", carrying on from " .. Day(run.mark)) or ", first time"))
+  if not ok or not stream then 
+    return Say(kind == KINDS.officer and "Can't find officer chat. Either your rank can't see it, or the game needs a few more seconds."
+      or "Can't find your guild's chat yet. Give it a few seconds and try again.")
+  end
+  local save = tostring(club) .. kind.key
+  run = { club = club, stream = stream, kind = kind, save = save, after = after, list = {}, seen = {}, tries = 0, logged = 0, coded = 0, plain = 0,
+          mark = tonumber(Saved(save).mark or "") }
+  Log("started, " .. kind.word .. " chat" .. (run.mark and (", carrying on from " .. Day(run.mark)) or ", first time"))
   Guard(function()
     BuildWindow()
     if notice then notice:Hide() end
     if CommunitiesFrame and CommunitiesFrame:IsShown() and HideUIPanel then HideUIPanel(CommunitiesFrame) end
     for _, r in ipairs(win.rows) do r:SetText("") end
-    win.title:SetText("Guild chat history")
+    win.title:SetText(kind.title)
     win.info:SetText("Asking the server...")
     win:Show()
-    Log("watching guild chat: " .. tostring(C_Club.FocusStream(club, stream)))
+    Log("watching " .. kind.word .. " chat: " .. tostring(C_Club.FocusStream(club, stream)))
     Later(0.5, Begin)
   end)()
 end
@@ -392,7 +413,11 @@ local function ShowNotice(days)
     n.text:SetPoint("TOPLEFT", n.title, "BOTTOMLEFT", 0, -8); n.text:SetPoint("RIGHT", -16, 0); n.text:SetJustifyH("LEFT")
     local go = CreateFrame("Button", nil, n, "UIPanelButtonTemplate")
     go:SetSize(110, 24); go:SetPoint("BOTTOMRIGHT", -114, 12); go:SetText("Save now")
-    go:SetScript("OnClick", function() n:Hide(); H.Start() end)
+    go:SetScript("OnClick", function()
+      n:Hide()
+      local ok, _, officers = pcall(GuildStream, KINDS.officer)
+      H.Start("guild", ok and officers and "officer" or nil)
+    end)
     local later = CreateFrame("Button", nil, n, "UIPanelButtonTemplate")
     later:SetSize(90, 24); later:SetPoint("BOTTOMRIGHT", -16, 12); later:SetText("Later")
     later:SetScript("OnClick", function() snoozed = true; n:Hide(); Log("reminder put off until next login") end)
@@ -429,10 +454,19 @@ local function GuildWindowButton()
   b:SetSize(160, 24)
   b:SetPoint("BOTTOMRIGHT", CommunitiesFrame, "TOPRIGHT", -4, 3)
   b:SetText("Save guild history")
-  b:SetScript("OnClick", function() H.Start() end)
+  b:SetScript("OnClick", function() H.Start("guild") end)
+  local o = CreateFrame("Button", nil, CommunitiesFrame, "UIPanelButtonTemplate")
+  o:SetSize(160, 24)
+  o:SetPoint("RIGHT", b, "LEFT", -6, 0)
+  o:SetText("Save officer chat")
+  o:SetScript("OnClick", function() H.Start("officer") end)
+  -- Only there for people who can see officer chat.
+  local function Check() local ok, _, stream = pcall(GuildStream, KINDS.officer); o:SetShown(ok and stream and true or false) end
+  Check()
+  CommunitiesFrame:HookScript("OnShow", Check)
   local K = _G.DevVulxSkin
-  if K and K.Button then pcall(K.Button, b) end
-  H.button = b
+  if K and K.Button then pcall(K.Button, b); pcall(K.Button, o) end
+  H.button, H.officerButton = b, o
   Log("button added to the guild window")
 end
 
@@ -443,16 +477,22 @@ local function OptionsPage()
   title:SetPoint("TOPLEFT", 16, -16); title:SetText("Chat Scribe")
   local txt = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   txt:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10); txt:SetWidth(560); txt:SetJustifyH("LEFT")
-  txt:SetText("Gets guild chat from before you logged in and takes a screenshot of every page. The pictures go in your "
+  txt:SetText("Gets older guild chat or officer chat and takes a screenshot of every page. The pictures go in your "
     .. "Screenshots folder. The screen is covered while it works, so do it somewhere safe.")
   local b = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
   b:SetSize(180, 26); b:SetPoint("TOPLEFT", txt, "BOTTOMLEFT", 0, -16); b:SetText("Save guild history")
   b:SetScript("OnClick", function()
     if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
-    H.Start()
+    H.Start("guild")
+  end)
+  local o = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+  o:SetSize(180, 26); o:SetPoint("LEFT", b, "RIGHT", 10, 0); o:SetText("Save officer chat")
+  o:SetScript("OnClick", function()
+    if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+    H.Start("officer")
   end)
   local d = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-  d:SetSize(180, 26); d:SetPoint("LEFT", b, "RIGHT", 10, 0); d:SetText("Debug report")
+  d:SetSize(180, 26); d:SetPoint("LEFT", o, "RIGHT", 10, 0); d:SetText("Debug report")
   d:SetScript("OnClick", function()
     if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
     if _G.ChatScribeDebug then _G.ChatScribeDebug.Show() end
