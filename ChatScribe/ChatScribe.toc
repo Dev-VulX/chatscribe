@@ -2,10 +2,11 @@
 ## Title: Chat Scribe
 ## Notes: Quietly keeps a log of your chat. Can also save older guild and officer chat as screenshots.
 ## Author: Dave
-## Version: 1.6.0
+## Version: 1.6.1
 ## SavedVariables: ChatScribeDB, ChatScribeErrors
 
 ErrorRecorder.lua
+ErrorSharing.lua
 Skin.lua
 Look.lua
 ChatScribe.lua
